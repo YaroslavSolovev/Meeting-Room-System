@@ -6,7 +6,14 @@
 
 ![Создание брони, обновление расписания во второй вкладке и конфликт при повторном бронировании](docs/demo/booking-demo.gif)
 
-[Открыть видео (MP4, 25 с)](docs/demo/booking-demo.mp4?raw=true)
+<details>
+<summary>Смотреть видео (25 с)</summary>
+
+https://github.com/user-attachments/assets/eff6093c-e2d7-44c9-952c-c1c0596f85ca
+
+[Файл MP4 в репозитории](docs/demo/booking-demo.mp4)
+
+</details>
 
 ## Скриншоты
 
