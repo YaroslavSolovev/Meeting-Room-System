@@ -1,141 +1,72 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { getWebSocketUrl } from "../api/config";
 
+const RECONNECT_DELAY_MS = 2000;
 
 export function useWebSocket() {
+  const queryClient = useQueryClient();
 
-    const queryClient = useQueryClient();
+  useEffect(() => {
+    let socket: WebSocket | undefined;
+    let refreshOnConnect = false;
 
+    function handleMessage(event: MessageEvent) {
+      if (typeof event.data !== "string") return;
 
-    useEffect(() => {
+      let message: unknown;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (!message || typeof message !== "object" || !("type" in message)) return;
 
-        const ws = new WebSocket(
-            import.meta.env.VITE_WS_URL
-        );
+      switch (message.type) {
+        case "booking.created":
+        case "booking.cancelled":
+          void queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
+          void queryClient.invalidateQueries({ queryKey: ["room-bookings"] });
+          void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+          break;
+        case "room.availability_changed":
+          void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+          break;
+        case "data.reset":
+          void queryClient.invalidateQueries();
+          break;
+      }
+    }
 
+    function connect() {
+      try {
+        socket = new WebSocket(getWebSocketUrl());
+      } catch (error) {
+        console.warn("Invalid WebSocket URL", error);
+        return;
+      }
 
-        ws.onopen = () => {
-
-            console.log(
-                "WebSocket connected"
-            );
-
-        };
-
-
-        ws.onmessage = (event)=>{
-
-
-            const message =
-                JSON.parse(
-                    event.data
-                );
-
-
-            console.log(
-                "WS EVENT:",
-                message
-            );
-
-
-            switch(message.type){
-
-
-               case "booking.created":
-               /* falls through */
-
-               case "booking.cancelled":
-
-
-                    queryClient.invalidateQueries({
-                        queryKey:[
-                            "my-bookings"
-                        ]
-                    });
-
-
-                    queryClient.invalidateQueries({
-                        queryKey:[
-                            "room-bookings"
-                        ]
-                    });
-
-
-                    queryClient.invalidateQueries({
-                        queryKey:[
-                            "rooms"
-                        ]
-                    });
-
-
-                break;
-
-
-
-                case "room.availability_changed":
-
-
-                    queryClient.invalidateQueries({
-                        queryKey:[
-                            "rooms"
-                        ]
-                    });
-
-
-                break;
-
-
-
-                case "data.reset":
-
-
-                    queryClient.invalidateQueries();
-
-
-                break;
-
-
-                default:
-
-                    console.log(
-                        "Unknown WS event",
-                        message
-                    );
-
-            }
-
-
-        };
-
-
-      ws.onerror = (error)=>{
-
-         console.warn(
-            "WebSocket connection error",
-            error
-         );
-
+      socket.onmessage = handleMessage;
+      socket.onopen = () => {
+        if (refreshOnConnect) void queryClient.invalidateQueries();
       };
+      socket.onclose = () => {
+        refreshOnConnect = true;
+        timer = window.setTimeout(connect, RECONNECT_DELAY_MS);
+      };
+    }
 
+    // Let React Strict Mode discard its first effect before opening a connection.
+    let timer = window.setTimeout(connect, 0);
 
-        ws.onclose = ()=>{
+    return () => {
+      window.clearTimeout(timer);
+      if (!socket) return;
 
-            console.log(
-                "WebSocket disconnected"
-            );
-
-        };
-
-
-        return ()=>{
-
-            ws.close();
-
-        };
-
-
-    },[
-        queryClient
-    ]);
-
+      socket.onclose = null;
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.close();
+    };
+  }, [queryClient]);
 }
